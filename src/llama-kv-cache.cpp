@@ -485,10 +485,18 @@ llama_kv_cache::llama_kv_cache(
                     model.attn_rot ? "LLAMA_ATTN_ROT_DISABLE" : "llama_model_set_attn_rot");
         }
 
+        // turbo, planar and iso types apply their own rotation, a second rotation degrades them
+        auto is_self_rotated = [](ggml_type type) {
+            return type == GGML_TYPE_TURBO2_0 || type == GGML_TYPE_TURBO3_0 || type == GGML_TYPE_TURBO4_0 ||
+                   type == GGML_TYPE_PLANAR3_0 || type == GGML_TYPE_ISO3_0 ||
+                   type == GGML_TYPE_PLANAR4_0 || type == GGML_TYPE_ISO4_0;
+        };
+
         bool attn_rot_k =
             !attn_rot_disable &&
             n_embd_head_k_all > 0 &&
             ggml_is_quantized(type_k) &&
+            !is_self_rotated(type_k) &&
             hparams.n_embd_head_k() % 64 == 0;
 
         // always create Hadamard rotation tensors for lightning indexer keys
@@ -500,6 +508,7 @@ llama_kv_cache::llama_kv_cache(
             !attn_rot_disable &&
             n_embd_head_v_all > 0 &&
             ggml_is_quantized(type_v) &&
+            !is_self_rotated(type_v) &&
             hparams.n_embd_head_v() % 64 == 0;
 
         if (attn_rot_k) {
